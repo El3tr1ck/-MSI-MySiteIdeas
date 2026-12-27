@@ -1,0 +1,44 @@
+name: Publicar Teraearth
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/teraearth/Teraearth-fonte.zip
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: teraearth-release
+  cancel-in-progress: false
+jobs:
+  pacote:
+    if: github.ref == 'refs/heads/main' && github.repository == 'El3tr1ck/-MSI-MySiteIdeas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Conferir e publicar HTML, projeto e changelog
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          baixar() {
+            gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_SHA" > "$2"
+          }
+          baixar ".github/teraearth/Teraearth-fonte.zip" projeto.zip
+          versao=$(unzip -p projeto.zip teraearth/package.json | jq -er '.version')
+          [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          html="Teraearth-$versao.html"
+          fonte="Teraearth-$versao-fonte.zip"
+          mv projeto.zip "$fonte"
+          baixar "SiteIdeas/$html" "$html"
+          unzip -p "$fonte" teraearth/dist/index.html | cmp - "$html"
+          unzip -p "$fonte" teraearth/CHANGELOG.md > notas.md
+          head -n 1 notas.md | tr -d '\r' | grep -Fx "# Teraearth $versao"
+          if gh release view "$versao" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "A versão $versao já existe. Confira a publicação ou o rascunho."
+            exit 1
+          fi
+          gh release create "$versao" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "Teraearth_$versao" --notes-file notas.md "$html" "$fonte"
+          gh release view "$versao" --repo "$GITHUB_REPOSITORY" --json assets,isDraft,url --jq 'select(.isDraft == false and (.assets | length) == 2) | .url' | grep '^https://github.com/'
