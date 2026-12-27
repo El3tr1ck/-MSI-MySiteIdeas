@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - .github/teraearth/Teraearth-fonte.zip
+      - .github/workflows/teraearth.yml
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,6 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Conferir e publicar HTML, projeto e changelog
         shell: bash
         env:
@@ -23,16 +27,13 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          baixar() {
-            gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_SHA" > "$2"
-          }
-          baixar ".github/teraearth/Teraearth-fonte.zip" projeto.zip
+          cp "$GITHUB_WORKSPACE/.github/teraearth/Teraearth-fonte.zip" projeto.zip
           versao=$(unzip -p projeto.zip teraearth/package.json | jq -er '.version')
           [[ "$versao" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           html="Teraearth-$versao.html"
           fonte="Teraearth-$versao-fonte.zip"
           mv projeto.zip "$fonte"
-          baixar "SiteIdeas/$html" "$html"
+          cp "$GITHUB_WORKSPACE/SiteIdeas/$html" "$html"
           unzip -p "$fonte" teraearth/dist/index.html | cmp - "$html"
           unzip -p "$fonte" teraearth/CHANGELOG.md > notas.md
           head -n 1 notas.md | tr -d '\r' | grep -Fx "# Teraearth $versao"
